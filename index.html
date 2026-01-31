@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PanoSphere — Твой мир на 360°</title>
+    <script src="https://aframe.io/releases/1.4.0/aframe.min.js"></script>
+    
+    <style>
+        /* --- ПЕРЕМЕННЫЕ (THEMING) --- */
+        :root {
+            /* Базовая тема (Светлая) */
+            --primary: #6c5ce7;
+            --primary-hover: #5649c0;
+            --bg-page: #f0f3f8;
+            --text-main: #2d3436;
+            --text-secondary: #636e72;
+            --card-bg: #ffffff;
+            --shadow: 0 10px 30px rgba(0,0,0,0.05);
+            --nav-bg: #ffffff;
+            --border-radius: 24px;
+        }
+
+        /* Тёмная тема */
+        body.theme-dark {
+            --bg-page: #1e1e2e;
+            --text-main: #e2e2e5;
+            --text-secondary: #a6a6ad;
+            --card-bg: #2a2a3c;
+            --nav-bg: #2a2a3c;
+            --shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        /* Glass (iOS) тема */
+        body.theme-glass {
+            --text-main: #000;
+            --text-secondary: #333;
+            --card-bg: rgba(255, 255, 255, 0.65); /* Прозрачность */
+            --nav-bg: rgba(255, 255, 255, 0.65);
+            --shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.15);
+        }
+        /* Фон для Glass темы */
+        body.theme-glass::before {
+            content: ''; position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1;
+            background: linear-gradient(45deg, #ff9a9e 0%, #fad0c4 99%, #fad0c4 100%);
+            background-size: 400% 400%; animation: gradientBG 15s ease infinite;
+        }
+        @keyframes gradientBG { 0% {background-position: 0% 50%;} 50% {background-position: 100% 50%;} 100% {background-position: 0% 50%;} }
+
+        /* --- ФИЛЬТРЫ ДОСТУПНОСТИ --- */
+        body.mode-grayscale { filter: grayscale(100%); }
+        body.mode-contrast { filter: contrast(150%); }
+        body.mode-invert { filter: invert(100%); background: #111; }
+
+        /* --- БАЗОВЫЕ СТИЛИ --- */
+        body {
+            margin: 0; padding: 0;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background-color: var(--bg-page);
+            color: var(--text-main);
+            line-height: 1.6;
+            transition: background 0.3s, color 0.3s;
+        }
+
+        /* Шапка */
+        .navbar {
+            background: var(--nav-bg);
+            padding: 15px 30px;
+            display: flex; justify-content: space-between; align-items: center;
+            box-shadow: var(--shadow);
+            position: sticky; top: 0; z-index: 100;
+            backdrop-filter: blur(10px); /* Для Glass эффекта */
+            -webkit-backdrop-filter: blur(10px);
+        }
+        .logo { font-size: 1.5rem; font-weight: 800; color: var(--text-main); text-decoration: none; }
+        .logo span { color: var(--primary); }
+
+        /* Кнопка настроек */
+        .settings-btn {
+            background: none; border: none; font-size: 1.5rem; cursor: pointer;
+            width: 40px; height: 40px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            transition: 0.3s; color: var(--text-main);
+        }
+        .settings-btn:hover { background: rgba(0,0,0,0.05); transform: rotate(45deg); }
+
+        /* Меню настроек (Выпадающее) */
+        .settings-menu {
+            position: absolute; top: 70px; right: 20px;
+            background: var(--card-bg); width: 260px;
+            border-radius: 20px; padding: 20px;
+            box-shadow: var(--shadow);
+            opacity: 0; transform: translateY(-10px); pointer-events: none;
+            transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px);
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+        .settings-menu.active { opacity: 1; transform: translateY(0); pointer-events: auto; }
+        .settings-group { margin-bottom: 15px; border-bottom: 1px solid rgba(0,0,0,0.05); padding-bottom: 15px; }
+        .settings-group:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+        .settings-title { font-size: 0.85rem; font-weight: bold; color: var(--text-secondary); margin-bottom: 10px; display: block; }
+        
+        .opt-btn {
+            display: block; width: 100%; text-align: left; padding: 10px;
+            background: transparent; border: none; cursor: pointer;
+            border-radius: 8px; color: var(--text-main); font-size: 0.95rem;
+            transition: 0.2s; display: flex; align-items: center; gap: 10px;
+        }
+        .opt-btn:hover { background: rgba(108, 92, 231, 0.1); color: var(--primary); }
+        .opt-btn.active { background: var(--primary); color: white; }
+
+        /* Контейнер */
+        .container { max-width: 800px; margin: 0 auto; padding: 40px 20px; }
+        h1 { font-size: 2.2rem; margin-bottom: 10px; text-align: center; }
+        .subtitle { text-align: center; color: var(--text-secondary); margin-bottom: 40px; }
+
+        /* Вьювер */
+        .viewer-box {
+            position: relative; width: 100%; height: 500px;
+            background: linear-gradient(135deg, #a8c0ff 0%, #3f2b96 100%);
+            border-radius: var(--border-radius); overflow: hidden;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.15); margin-bottom: 50px;
+        }
+        .viewer-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            background: rgba(0,0,0,0.2); backdrop-filter: blur(5px);
+            transition: opacity 0.4s ease; z-index: 10;
+        }
+        .viewer-overlay.hidden { opacity: 0; pointer-events: none; }
+
+        .btn-upload {
+            background: var(--card-bg); color: var(--text-main);
+            padding: 12px 25px; border-radius: 50px; font-weight: 600;
+            cursor: pointer; display: flex; align-items: center; gap: 10px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2); transition: 0.3s;
+        }
+        .btn-upload:hover { transform: scale(1.05); }
+        .btn-upload svg { width: 20px; height: 20px; color: var(--primary); }
+        .hint-text { color: rgba(255,255,255,0.95); margin-top: 15px; font-size: 0.85rem; text-shadow: 0 2px 4px rgba(0,0,0,0.3); }
+
+        .btn-fullscreen {
+            position: absolute; bottom: 20px; right: 20px;
+            background: rgba(255,255,255,0.2); border: none; width: 40px; height: 40px;
+            border-radius: 12px; cursor: pointer; z-index: 20; display: none;
+            align-items: center; justify-content: center; backdrop-filter: blur(4px);
+        }
+        .btn-fullscreen:hover { background: rgba(255,255,255,0.4); }
+        .btn-fullscreen svg { fill: white; width: 20px; }
+
+        /* Карточки */
+        .features-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; margin-top: 40px; }
+        .feature-card {
+            background: var(--card-bg); padding: 30px; border-radius: var(--border-radius);
+            text-align: center; box-shadow: var(--shadow); transition: 0.3s;
+            backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+        }
+        .feature-card:hover { transform: translateY(-5px); }
+        .emoji-icon { font-size: 3.5rem; margin-bottom: 15px; display: block; }
+        
+        footer {
+            text-align: center; margin-top: 60px; padding: 30px;
+            color: var(--text-secondary); font-size: 0.9rem; border-top: 1px solid rgba(0,0,0,0.05);
+        }
+    </style>
+</head>
+<body>
+
+    <nav class="navbar">
+        <a href="#" class="logo">Pano<span>Sphere</span></a>
+        
+        <div style="position: relative;">
+            <button class="settings-btn" id="settingsToggle" title="Настройки">⚙️</button>
+            <div class="settings-menu" id="settingsMenu">
+                
+                <div class="settings-group">
+                    <span class="settings-title">ОФОРМЛЕНИЕ</span>
+                    <button class="opt-btn active" onclick="setTheme('light', this)">☀️ Светлая</button>
+                    <button class="opt-btn" onclick="setTheme('dark', this)">🌑 Тёмная</button>
+                    <button class="opt-btn" onclick="setTheme('glass', this)">🔮 Glass iOS</button>
+                </div>
+
+                <div class="settings-group">
+                    <span class="settings-title">ДЛЯ ЗРЕНИЯ</span>
+                    <button class="opt-btn active" onclick="setFilter('', this)">👁️ Обычный</button>
+                    <button class="opt-btn" onclick="setFilter('mode-grayscale', this)">🏁 Ч/Б</button>
+                    <button class="opt-btn" onclick="setFilter('mode-contrast', this)">🌗 Контраст</button>
+                    <button class="opt-btn" onclick="setFilter('mode-invert', this)">🔄 Инверсия</button>
+                </div>
+
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <h1>Открой мир заново</h1>
+        <p class="subtitle">Загрузи панорамное фото и окажись внутри момента.</p>
+
+        <div class="viewer-box">
+            <div class="viewer-overlay" id="uiOverlay">
+                <label for="fileInput" class="btn-upload">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 12H4V8h16v10z"/></svg>
+                    Открыть панораму
+                </label>
+                <p class="hint-text">Подходит для .JPG и .PNG 360°</p>
+                <input type="file" id="fileInput" accept="image/*" style="display:none">
+            </div>
+
+            <button class="btn-fullscreen" id="fsBtn" title="Развернуть">
+                <svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
+            </button>
+
+            <a-scene embedded vr-mode-ui="enabled: false">
+                <a-sky id="skyBox" material="shader: flat; opacity: 0; color: #fff"></a-sky>
+                <a-entity id="cameraRig" free-look-zoom>
+                    <a-camera look-controls="enabled: false" wasd-controls="enabled: false"></a-camera>
+                </a-entity>
+            </a-scene>
+        </div>
+
+        <div class="features-grid">
+            <div class="feature-card">
+                <span class="emoji-icon">🌀</span>
+                <h3>Полная свобода</h3>
+                <p>Крути головой на все 360 градусов. Никаких рамок и ограничений.</p>
+            </div>
+            <div class="feature-card">
+                <span class="emoji-icon">🔭</span>
+                <h3>Умный зум</h3>
+                <p>Приближай детали колесиком или пальцами. Чем ближе — тем плавнее.</p>
+            </div>
+            <div class="feature-card">
+                <span class="emoji-icon">✨</span>
+                <h3>Чистый вид</h3>
+                <p>Яркая картинка без затемнений и искажений. Как в реальности.</p>
+            </div>
+        </div>
+    </div>
+
+    <footer>
+        <p>Создано для ярких впечатлений • PanoSphere 2024</p>
+    </footer>
+
+    <script>
+        /* --- ЛОГИКА НАСТРОЕК --- */
+        const settingsToggle = document.getElementById('settingsToggle');
+        const settingsMenu = document.getElementById('settingsMenu');
+
+        // Открытие меню
+        settingsToggle.addEventListener('click', (e) => {
+            e.stopPropagation();
+            settingsMenu.classList.toggle('active');
+        });
+
+        // Закрытие при клике вне меню
+        document.addEventListener('click', (e) => {
+            if (!settingsMenu.contains(e.target) && e.target !== settingsToggle) {
+                settingsMenu.classList.remove('active');
+            }
+        });
+
+        // Смена темы
+        function setTheme(themeName, btn) {
+            document.body.className = document.body.className.replace(/theme-\w+/g, ''); // Сброс
+            if (themeName !== 'light') {
+                document.body.classList.add('theme-' + themeName);
+            }
+            // Активная кнопка
+            updateActiveBtn(btn, 'ОФОРМЛЕНИЕ');
+        }
+
+        // Фильтры зрения
+        function setFilter(filterClass, btn) {
+            document.body.className = document.body.className.replace(/mode-\w+/g, ''); // Сброс фильтров
+            if (filterClass) {
+                document.body.classList.add(filterClass);
+            }
+            updateActiveBtn(btn, 'ДЛЯ ЗРЕНИЯ');
+        }
+
+        // Вспомогательная функция для UI кнопок
+        function updateActiveBtn(clickedBtn, groupTitle) {
+            const group = Array.from(document.querySelectorAll('.settings-title')).find(el => el.textContent === groupTitle).parentNode;
+            group.querySelectorAll('.opt-btn').forEach(b => b.classList.remove('active'));
+            clickedBtn.classList.add('active');
+        }
+
+
+        /* --- ЛОГИКА ВЬЮВЕРА (Та же самая) --- */
+        AFRAME.registerComponent('free-look-zoom', {
+            init: function () {
+                this.looking = false; this.lastDistance = 0;
+                this.cam = document.querySelector('a-camera');
+                this.onMove = this.onMove.bind(this); this.onStart = this.onStart.bind(this);
+                this.onEnd = this.onEnd.bind(this); this.onWheel = this.onWheel.bind(this);
+                
+                window.addEventListener('mousedown', this.onStart); window.addEventListener('mousemove', this.onMove);
+                window.addEventListener('mouseup', this.onEnd); window.addEventListener('touchstart', this.onStart);
+                window.addEventListener('touchmove', this.onMove); window.addEventListener('touchend', this.onEnd);
+                window.addEventListener('wheel', this.onWheel);
+            },
+            onWheel: function(e) {
+                if (!e.target.closest('.viewer-box')) return;
+                e.preventDefault();
+                let fov = this.cam.getAttribute('camera').fov;
+                fov += e.deltaY * 0.05; fov = Math.min(Math.max(fov, 15), 100);
+                this.cam.setAttribute('camera', 'fov', fov);
+            },
+            onStart: function (e) {
+                if (!e.target.closest('.a-canvas')) return;
+                this.looking = true;
+                if (e.touches && e.touches.length === 2) {
+                    this.lastDistance = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+                } else {
+                    this.lastX = (e.clientX !== undefined) ? e.clientX : e.touches[0].clientX;
+                    this.lastY = (e.clientY !== undefined) ? e.clientY : e.touches[0].clientY;
+                }
+            },
+            onEnd: function () { this.looking = false; this.lastDistance = 0; },
+            onMove: function (e) {
+                if (!this.looking) return;
+                if (e.touches && e.touches.length === 2) {
+                    let dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+                    if (this.lastDistance > 0) {
+                        let fov = this.cam.getAttribute('camera').fov;
+                        fov -= (dist - this.lastDistance) * 0.4; fov = Math.min(Math.max(fov, 15), 100);
+                        this.cam.setAttribute('camera', 'fov', fov);
+                    }
+                    this.lastDistance = dist; return;
+                }
+                let x = (e.clientX !== undefined) ? e.clientX : e.touches[0].clientX;
+                let y = (e.clientY !== undefined) ? e.clientY : e.touches[0].clientY;
+                let dx = x - this.lastX; let dy = y - this.lastY;
+                this.lastX = x; this.lastY = y;
+                let currentFov = this.cam.getAttribute('camera').fov;
+                let speedMultiplier = currentFov / 450;
+                let rotation = this.el.getAttribute('rotation');
+                this.el.setAttribute('rotation', { x: rotation.x + dy * speedMultiplier, y: rotation.y + dx * speedMultiplier, z: 0 });
+            }
+        });
+
+        const fileInput = document.getElementById('fileInput');
+        const skyBox = document.getElementById('skyBox');
+        const uiOverlay = document.getElementById('uiOverlay');
+        const fsBtn = document.getElementById('fsBtn');
+        const viewerBox = document.querySelector('.viewer-box');
+        const labelText = uiOverlay.querySelector('label');
+
+        fileInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            labelText.innerHTML = 'Загрузка...';
+
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                skyBox.setAttribute('src', event.target.result);
+                skyBox.addEventListener('materialtextureloaded', () => {
+                    skyBox.setAttribute('material', 'opacity', 1);
+                    uiOverlay.classList.add('hidden');
+                    fsBtn.style.display = 'flex';
+                }, { once: true });
+            };
+            reader.readAsDataURL(file);
+        });
+
+        fsBtn.addEventListener('click', () => {
+             if (!document.fullscreenElement) {
+                viewerBox.requestFullscreen().catch(console.error);
+            } else {
+                document.exitFullscreen();
+            }
+        });
+    </script>
+</body>
+</html>
